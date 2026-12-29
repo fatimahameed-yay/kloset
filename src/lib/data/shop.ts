@@ -15,6 +15,7 @@ export const BRANDS: Brand[] = [
   { id: "mango", name: "Mango", origin: "International", url: "https://shop.mango.com", line: "Mediterranean ease", about: "Barcelona-based womenswear with relaxed tailoring and occasion dresses.", img: "photo/ivory-suit" },
   { id: "cos", name: "COS", origin: "International", url: "https://www.cos.com", line: "Considered, architectural basics", about: "Pared-back shapes, heavy cottons and fine knitwear.", img: "photo/white-set" },
   { id: "massimo", name: "Massimo Dutti", origin: "International", url: "https://www.massimodutti.com", line: "Polished tailoring and leather", about: "Refined tailoring, leather goods and natural fibres.", img: "photo/camel-coat" },
+  { id: "nanha", name: "Nanha", origin: "KLOSET sample", url: "", line: "Everyday clothes for small people", about: "A fictional KLOSET children’s label, used to show how a child’s wishlist works.", img: "photo/buttons" },
   { id: "saahil", name: "Saahil Studio", origin: "KLOSET sample", url: "", line: "Small-batch coastal separates", about: "A fictional Karachi label created for this prototype. Its catalogue is managed from the brand representative view.", img: "photo/knit-rail" },
 ];
 
@@ -90,4 +91,15 @@ export const seedProducts = (): Product[] => raw.trim().split("\n").map((l) => {
   const s = (slot as Slot) ?? slotFor(category as Category);
   return { id: "p-" + im.replace("photo:", ""), img: photo ? im.replace(":", "/") : "cut/" + im, brandId, name, category: category as Category, slot: s, color, price: +price, seasons: seasons(ss), occasions: occasions(oo), desc, details: DETAILS[s]!, live: true };
 });
+const KIDS = `
+b-jeans-navy|Turn-up navy jeans|Jeans|Navy|1990|paw|et|9M to 3Y
+b-leggings-ink|Ink jersey leggings|Trousers|Navy|990|psaw|e|6M to 4Y
+b-pants-grey|Grey marl joggers|Trousers|Grey|1190|psaw|et|6M to 4Y
+k-dress-aqua|Aqua blossom dress|Dresses|Teal|2990|ps|et|3Y to 9Y
+k-dress-ivory|Ivory smocked dress|Dresses|Ivory|4490|psa|f|2Y to 8Y
+k-skirt-floral|Paintbox floral skirt|Skirts|White|1890|ps|et|3Y to 9Y
+k-fur-brown|Cocoa teddy jacket|Outerwear|Brown|5490|w|enf|4Y to 10Y
+k-parka-peach|Peach dot parka|Outerwear|Orange|4990|aw|eut|2Y to 7Y
+k-blazer|Small tan blazer|Outerwear|Beige|4290|psa|fe|18M to 6Y`;
+export const seedKidsProducts = (): Product[] => KIDS.trim().split("\n").map((l) => { const [im, name, category, color, price, ss, oo, size] = l.split("|"); return { id: "p-" + im, img: "cut/" + im, brandId: "nanha", name, category: category as Category, slot: slotFor(category as Category), color, price: +price, seasons: seasons(ss), occasions: occasions(oo), desc: "Soft on skin and easy to get on in a hurry.", details: ["Sizes " + size, "Machine wash warm", "Room to roll up the hems"], live: true, kids: true }; });
 export const brandOf = (id: string) => BRANDS.find((b) => b.id === id)!;

@@ -10,6 +10,7 @@ export const daysFrom = (n: number) => iso(addDays(new Date(), n));
 export const nice = (d: string, f = "d MMM") => format(parseISO(d), f);
 export const pkr = (n: number) => "Rs " + Math.round(n).toLocaleString("en-US");
 export const daysSince = (d: string | null) => (d ? Math.max(0, Math.round((Date.now() - parseISO(d).getTime()) / 864e5)) : Infinity);
+export const listed = (l: string[]) => new Intl.ListFormat("en-GB").format(l);
 export const plural = (n: number, w: string, p = w + "s") => `${n} ${n === 1 ? w : p}`;
 
 export const COLORS: Record<string, string> = {

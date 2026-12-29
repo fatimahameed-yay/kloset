@@ -1,10 +1,12 @@
 "use client";
 import { ChevronRight, FolderPlus, Grid2x2, List, Pencil, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Hanger, Button, Chip, Empty, IconBtn, Img, Input, Modal, Field, PageHead, Segmented, Select, Swatch, Tabs, confirmThen, toast, useParam, useUI } from "@/components/ui";
+import { Hanger, Button, Chip, Empty, IconBtn, Img, Input, Modal, Field, PageHead, Segmented, Select, Swatch, Tabs, btn, confirmThen, toast, useParam, useUI } from "@/components/ui";
+import { useOwner } from "@/components/family/members";
 import { ItemTile, Rail } from "@/components/closet/ItemTile";
 import { owned, useStore } from "@/lib/store";
-import { CATEGORIES, OCCASIONS, SEASONS, type Collection, type Item } from "@/lib/types";
+import { CATEGORIES, FITS, OCCASIONS, SEASONS, type Collection, type Item } from "@/lib/types";
 import { cn, daysSince, nice, pkr, plural, uid } from "@/lib/utils";
 
 const SORTS: Record<string, (a: Item, b: Item) => number> = {
@@ -12,10 +14,10 @@ const SORTS: Record<string, (a: Item, b: Item) => number> = {
 };
 export default function Closet() {
   const all = useStore((s) => s.items), collections = useStore((s) => s.collections), items = useMemo(() => owned(all), [all]);
-  const [tab, setTab] = useParam("tab", "all");
+  const [tab, setTab] = useParam("tab", "all"), owner = useOwner();
   return (
     <>
-      <PageHead title="My Closet" sub={`${plural(items.length, "piece")}, ${items.filter((i) => i.fav).length} favourites. Private to you.`}><Button onClick={() => useUI.setState({ adding: true })}><Plus className="size-4" />Add clothes</Button></PageHead>
+      <PageHead title={owner.me ? "My Closet" : `${owner.name}’s Closet`} sub={`${plural(items.length, "piece")}, ${items.filter((i) => i.fav).length} favourites. ${owner.me ? "Private to you." : `${owner.size ? `Wears size ${owner.size}. ` : ""}${owner.isPrivate ? "Private to your family." : "Only used by your family."}`}`}>{owner.child && <Link href={`/family?tab=kids&child=${owner.id}`} className={btn("line")}>Sizes and hand-me-downs</Link>}<Button onClick={() => useUI.setState({ adding: true })}><Plus className="size-4" />Add clothes</Button></PageHead>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "all", label: "Everything", n: items.length }, { id: "fav", label: "Favourites", n: items.filter((i) => i.fav).length }, { id: "new", label: "Recently added" }, { id: "collections", label: "Collections", n: collections.length }]} />
       {tab === "collections" ? <Collections /> : <Gallery key={tab} items={tab === "fav" ? items.filter((i) => i.fav) : tab === "new" ? [...items].sort(SORTS["Recently added"]).slice(0, 18) : items} fav={tab === "fav"} />}
     </>
@@ -23,16 +25,16 @@ export default function Closet() {
 }
 function Gallery({ items, fav }: { items: Item[]; fav: boolean }) {
   const [cat, setCat] = useState("All"), [q, setQ] = useState(""), [view, setView] = useState<"grid" | "rail" | "list">("grid"), [sort, setSort] = useState("Recently added"), [open, setOpen] = useState(false);
-  const [colors, setColors] = useState<string[]>([]), [seasons, setSeasons] = useState<string[]>([]), [occ, setOcc] = useState<string[]>([]);
+  const [colors, setColors] = useState<string[]>([]), [seasons, setSeasons] = useState<string[]>([]), [occ, setOcc] = useState<string[]>([]), [sizes, setSizes] = useState<string[]>([]), [fit, setFit] = useState("Any fit"), owner = useOwner();
   const flip = (l: string[], set: (x: string[]) => void, v: string) => set(l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
-  const active = colors.length + seasons.length + occ.length;
-  const clear = () => { setColors([]); setSeasons([]); setOcc([]); setQ(""); setCat("All"); };
-  const shown = items.filter((i) => (cat === "All" || i.category === cat) && (!q || `${i.name} ${i.brand} ${i.color} ${i.category}`.toLowerCase().includes(q.toLowerCase().trim())) && (!colors.length || colors.includes(i.color)) && (!seasons.length || i.seasons.some((s) => seasons.includes(s))) && (!occ.length || i.occasions.some((o) => occ.includes(o)))).sort(SORTS[sort]);
+  const active = colors.length + seasons.length + occ.length + sizes.length;
+  const clear = () => { setColors([]); setSeasons([]); setOcc([]); setSizes([]); setFit("Any fit"); setQ(""); setCat("All"); };
+  const shown = items.filter((i) => (cat === "All" || i.category === cat) && (!q || `${i.name} ${i.brand} ${i.color} ${i.category}`.toLowerCase().includes(q.toLowerCase().trim())) && (!colors.length || colors.includes(i.color)) && (!seasons.length || i.seasons.some((s) => seasons.includes(s))) && (!occ.length || i.occasions.some((o) => occ.includes(o))) && (!sizes.length || sizes.includes(i.size ?? "")) && (fit === "Any fit" || (i.fit ?? "Currently fits") === fit)).sort(SORTS[sort]);
   if (!items.length) return fav ? <Empty title="No favourites yet" body="Tap the heart on any piece and it will wait for you here." /> : <Empty title="An empty rail" body="Add your first photo and KLOSET will start organising your wardrobe."><Button onClick={() => useUI.setState({ adding: true })}>Add clothes</Button></Empty>;
   return (
     <div className="lg:grid lg:grid-cols-[172px_1fr] lg:gap-10">
       <div className="no-scrollbar -mx-4 mb-5 flex gap-1 overflow-x-auto px-4 lg:sticky lg:top-2 lg:mx-0 lg:block lg:self-start lg:px-0">
-        {["All", ...CATEGORIES].map((c) => { const n = c === "All" ? items.length : items.filter((i) => i.category === c).length; return <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={cn("flex h-9 items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 text-[0.9rem] transition hover:bg-oat/40 lg:w-full", cat === c && "bg-powder font-semibold hover:bg-powder", !n && "text-taupe/70")}>{c}<span className="text-[0.8rem] font-normal text-taupe">{n}</span></button>; })}
+        {["All", ...[...CATEGORIES].filter((c) => c !== "One-pieces" || owner.child || items.some((i) => i.category === c)).sort((a, b) => +owner.categories.includes(b) - +owner.categories.includes(a))].map((c) => { const n = c === "All" ? items.length : items.filter((i) => i.category === c).length; return <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={cn("flex h-9 items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 text-[0.9rem] transition hover:bg-oat/40 lg:w-full", cat === c && "bg-powder font-semibold hover:bg-powder", !n && "text-taupe/70")}>{c}<span className="text-[0.8rem] font-normal text-taupe">{n}</span></button>; })}
       </div>
       <div className="min-w-0">
         <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -41,10 +43,11 @@ function Gallery({ items, fav }: { items: Item[]; fav: boolean }) {
           <Select aria-label="Sort by" className="h-10 !w-auto !py-0" options={Object.keys(SORTS)} value={sort} onChange={(e) => setSort(e.target.value)} />
           <div className="ml-auto"><Segmented label="View" value={view} onChange={setView} options={[{ id: "grid", label: <Grid2x2 />, title: "Grid view" }, { id: "rail", label: <Hanger className="!w-5" />, title: "Rail view" }, { id: "list", label: <List />, title: "List view" }]} /></div>
         </div>
+        {owner.child && <div className="no-scrollbar -mt-2 mb-6 flex gap-1.5 overflow-x-auto" role="group" aria-label="Fit">{["Any fit", ...FITS].map((x) => <Chip key={x} on={fit === x} onClick={() => setFit(x)}>{x}{x !== "Any fit" && <span className="text-taupe">{items.filter((i) => (i.fit ?? "Currently fits") === x).length}</span>}</Chip>)}</div>}
         {open && <div className="mb-6 animate-fade space-y-4 border-y py-5">
-          {([["Colour", [...new Set(items.map((i) => i.color))].sort(), colors, setColors], ["Season", SEASONS, seasons, setSeasons], ["Occasion", OCCASIONS, occ, setOcc]] as [string, readonly string[], string[], (x: string[]) => void][]).map(([l, o, v, set]) => <div key={l} className="flex flex-col gap-2 sm:flex-row"><span className="w-24 shrink-0 pt-1 text-[0.87rem] text-taupe">{l}</span><div className="flex flex-wrap gap-1.5">{o.map((x) => <Chip key={x} on={v.includes(x)} onClick={() => flip(v, set, x)}>{l === "Colour" && <Swatch c={x} />}{x}</Chip>)}</div></div>)}
+          {([["Colour", [...new Set(items.map((i) => i.color))].sort(), colors, setColors], ["Season", SEASONS, seasons, setSeasons], ["Occasion", OCCASIONS, occ, setOcc], ...(items.some((i) => i.size) ? [["Size", [...new Set(items.map((i) => i.size ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), sizes, setSizes]] : [])] as [string, readonly string[], string[], (x: string[]) => void][]).map(([l, o, v, set]) => <div key={l} className="flex flex-col gap-2 sm:flex-row"><span className="w-24 shrink-0 pt-1 text-[0.87rem] text-taupe">{l}</span><div className="flex flex-wrap gap-1.5">{o.map((x) => <Chip key={x} on={v.includes(x)} onClick={() => flip(v, set, x)}>{l === "Colour" && <Swatch c={x} />}{x}</Chip>)}</div></div>)}
         </div>}
-        {(active > 0 || q || cat !== "All") && <div className="mb-5 flex items-center gap-3 text-[0.9rem]" aria-live="polite">{plural(shown.length, "match", "matches")}<button type="button" onClick={clear} className="flex items-center gap-1 text-taupe underline underline-offset-4 hover:text-ink"><X className="size-3.5" />Clear all</button></div>}
+        {(active > 0 || q || cat !== "All" || fit !== "Any fit") && <div className="mb-5 flex items-center gap-3 text-[0.9rem]" aria-live="polite">{plural(shown.length, "match", "matches")}<button type="button" onClick={clear} className="flex items-center gap-1 text-taupe underline underline-offset-4 hover:text-ink"><X className="size-3.5" />Clear all</button></div>}
         {!shown.length ? <Empty title="Nothing on this rail" body="No pieces match those filters. Loosen one and try again."><Button tone="line" onClick={clear}>Clear filters</Button></Empty>
           : view === "grid" ? <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{shown.map((i) => <ItemTile key={i.id} item={i} />)}</div>
           : view === "rail" ? <Rail items={shown} />

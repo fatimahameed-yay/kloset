@@ -7,7 +7,7 @@ export const seasons = (k: string) => [...k].map((c) => S[c]);
 export const occasions = (k: string) => [...k].map((c) => O[c]);
 export function slotFor(c: Category): Slot {
   if (c === "Trousers" || c === "Jeans" || c === "Skirts") return "bottom";
-  if (c === "Dresses" || c === "Traditional wear") return "one";
+  if (c === "Dresses" || c === "Traditional wear" || c === "One-pieces") return "one";
   if (c === "Outerwear") return "outer";
   if (c === "Shoes") return "shoes";
   if (c === "Bags") return "bag";
@@ -110,7 +110,7 @@ export const seedCollections = (): Collection[] => [
   { id: "c5", name: "Vacation wardrobe", itemIds: p("dress-white-maxi", "sandals-tan", "sunglasses-round", "trousers-white", "dress-navy-floral").map((x) => x.itemId) },
   { id: "c6", name: "Everyday basics", itemIds: p("tee-cream", "tee-charcoal", "jeans-straight", "cardigan-cream", "sneakers-white").map((x) => x.itemId) },
 ];
-export const EVENT_TYPES = ["Office", "University", "Dinner", "Wedding", "Eid", "Birthday", "Vacation", "Everyday"];
+export const EVENT_TYPES = ["Office", "University", "Dinner", "Wedding", "Eid", "Birthday", "Vacation", "Everyday", "Family", "School", "Appointment"];
 export const seedEvents = (): CalEvent[] => [
   { id: "h1", date: daysFrom(-26), title: "Mock interviews", type: "University", outfitId: "o4" }, { id: "h2", date: daysFrom(-22), title: "Client lunch", type: "Office", outfitId: "o2" }, { id: "h3", date: daysFrom(-19), title: "Film night", type: "Everyday", outfitId: "o1" },
   { id: "h4", date: daysFrom(-15), title: "Exhibition", type: "Dinner", outfitId: "o7" }, { id: "h5", date: daysFrom(-12), title: "Errands", type: "Everyday", outfitId: "o6" }, { id: "h6", date: daysFrom(-9), title: "Family dinner", type: "Dinner", outfitId: "o5" }, { id: "h7", date: daysFrom(-6), title: "Thesis meeting", type: "University", outfitId: "o8" },

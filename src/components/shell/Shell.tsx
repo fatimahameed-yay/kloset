@@ -14,6 +14,7 @@ import { Avatar, Button, Hanger, IconBtn, Img, Overlays, Wordmark, toast, useUI 
 import { NAV, ROLES } from "./nav";
 import { ItemPanel } from "../closet/ItemPanel";
 import { AddClothes } from "../closet/AddClothes";
+import { ClosetBar, isScoped, useOwner } from "../family/members";
 import { ShareLook } from "../outfit/ShareLook";
 
 export const ROLE_PHOTO: Record<Role, string> = { customer: "photo/p-fringe", stylist: "photo/p-collar", tailor: "photo/p-elder", designer: "photo/p-lake", brand: "photo/knit-rail", admin: "photo/p-office" };
@@ -46,25 +47,27 @@ function Side({ onGo }: { onGo?: () => void }) {
 
 function SearchBox() {
   const [q, setQ] = useState(""), [open, setOpen] = useState(false), router = useRouter(), ref = useRef<HTMLInputElement>(null);
-  const { items, products, pros, outfits, role } = useStore();
+  const { items, products, pros, outfits, role, looks, designers } = useStore(), owner = useOwner();
   useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === "k") { e.preventDefault(); ref.current?.focus(); } }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
   const hits = useMemo(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const m = (...s: string[]) => t.split(/\s+/).every((w) => s.join(" ").toLowerCase().includes(w));
     const mine = role === "customer";
     return [
-      ...(mine ? items.filter((i) => i.status !== "donated" && m(i.name, i.category, i.color, i.brand)).slice(0, 4).map((i) => ({ id: i.id, t: i.name, s: "In your closet", img: i.img, go: () => useUI.setState({ item: i.id }) })) : []),
+      ...(mine ? items.filter((i) => i.status !== "donated" && m(i.name, i.category, i.color, i.brand)).slice(0, 4).map((i) => ({ id: i.id, t: i.name, s: owner.me ? "In your closet" : `In ${owner.name}’s closet`, img: i.img, go: () => useUI.setState({ item: i.id }) })) : []),
       ...(mine ? outfits.filter((o) => m(o.name, o.occasion)).slice(0, 2).map((o) => ({ id: o.id, t: o.name, s: "Saved look", img: items.find((i) => i.id === o.pieces[0]?.itemId)?.img ?? "", go: () => router.push(`/studio?tab=build&outfit=${o.id}`) })) : []),
       ...pros.filter((p) => m(p.name, p.studio ?? "", p.city, ...p.specialties)).slice(0, 3).map((p) => ({ id: p.id, t: p.studio ?? p.name, s: p.kind === "stylist" ? "Stylist" : "Tailor", img: p.photo, go: () => router.push(`/${p.kind}s/${p.id}`) })),
-      ...products.filter((p) => p.live && m(p.name, p.category, p.color, brandOf(p.brandId).name)).slice(0, 4).map((p) => ({ id: p.id, t: p.name, s: brandOf(p.brandId).name, img: p.img, go: () => router.push(`/shop/product/${p.id}`) })),
+      ...products.filter((p) => p.live && !!p.kids === owner.child && m(p.name, p.category, p.color, brandOf(p.brandId).name)).slice(0, 4).map((p) => ({ id: p.id, t: p.name, s: brandOf(p.brandId).name, img: p.img, go: () => router.push(`/shop/product/${p.id}`) })),
+      ...designers.filter((d) => m(d.name, "designer", ...d.focus)).slice(0, 3).map((d) => ({ id: d.id, t: d.name, s: "Wedding designer", img: looks.find((l) => l.designerId === d.id && l.live)?.img ?? "", go: () => router.push(`/wedding/designers/${d.id}`) })),
+      ...looks.filter((l) => l.live && m(l.name, l.category, l.side, ...l.events, ...l.colors)).slice(0, 3).map((l) => ({ id: l.id, t: l.name, s: `The Wedding Edit, ${l.category.toLowerCase()}`, img: l.img, go: () => router.push(`/wedding/look/${l.id}`) })),
       ...TRENDS.filter((x) => m(x.title, ...x.kind)).slice(0, 2).map((x) => ({ id: x.id, t: x.title, s: "Trend", img: x.img, go: () => router.push(`/trends/${x.id}`) })),
     ];
-  }, [q, items, products, pros, outfits, role, router]);
+  }, [q, items, products, pros, outfits, role, router, looks, designers, owner.me, owner.name, owner.child]);
   const go = (h: (typeof hits)[number]) => { h.go(); setQ(""); setOpen(false); (document.activeElement as HTMLElement | null)?.blur(); };
   return (
     <div className="relative w-full max-w-md" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-taupe" />
-      <input ref={ref} value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) go(hits[0]); if (e.key === "Escape") { setOpen(false); e.currentTarget.blur(); } }} aria-label="Search KLOSET" placeholder="Search your closet, brands, stylists" className="field h-10 !pl-9" />
+      <input ref={ref} value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) go(hits[0]); if (e.key === "Escape") { setOpen(false); e.currentTarget.blur(); } }} aria-label="Search KLOSET" placeholder={owner.me ? "Search your closet, brands, stylists" : `Search ${owner.name}’s closet, brands, stylists`} className="field h-10 !pl-9" />
       {open && q.trim().length > 1 && (
         <div className="absolute inset-x-0 top-12 z-40 max-h-[60vh] animate-fade overflow-y-auto rounded-xl border bg-white p-1.5 shadow-lift">
           {hits.length ? hits.map((h) => <button key={h.id} type="button" onClick={() => go(h)} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-powder/60"><Img k={h.img} className="size-10 rounded-md bg-ivory object-contain" /><span className="min-w-0"><span className="block truncate text-[0.9rem] font-medium">{h.t}</span><span className="text-[0.8rem] text-taupe">{h.s}</span></span></button>) : <p className="px-3 py-5 text-center text-[0.9rem] text-taupe">Nothing matches “{q}”. Try a colour or a category.</p>}
@@ -90,7 +93,10 @@ function Notes() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false), [menu, setMenu] = useState(false), path = usePathname();
-  const { role, name, photo } = useMe();
+  const { role, name, photo } = useMe(), active = useStore((s) => s.active), switchTo = useStore((s) => s.switchTo);
+  // Only wardrobe pages show another person’s things. Leaving them always returns to the account holder, so nothing is booked, posted or saved from the wrong closet.
+  const away = ready && active !== "me" && path !== "/family" && !isScoped(path);
+  useEffect(() => { if (away) { switchTo("me"); useUI.setState({ item: null }); toast("Back in your own closet"); } }, [away, switchTo]);
   useEffect(() => {
     const full = () => toast("Your browser storage is full. Remove a few items or reset the demo data in Settings.", { tone: "error" });
     addEventListener("kloset-storage-full", full);
@@ -113,7 +119,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link href="/profile" aria-label="Your profile" className="shrink-0 rounded-full"><Avatar k={photo} name={name} className="size-8" /></Link>
           </div>
         </div>
-        <main id="main" className="flex-1 overflow-y-auto overscroll-contain"><div key={path} className="mx-auto max-w-[1380px] animate-fade px-4 pb-28 pt-7 md:px-8 lg:pb-16">{children}</div></main>
+        {role === "customer" && <ClosetBar />}
+        <main id="main" className="flex-1 overflow-y-auto overscroll-contain"><div key={path + active} className="mx-auto max-w-[1380px] animate-fade px-4 pb-28 pt-7 md:px-8 lg:pb-16">{!away && children}</div></main>
       </div>
       <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-ivory pb-[env(safe-area-inset-bottom)] lg:hidden">
         {tabs.map(({ href, label, icon: I }) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={cn("flex flex-1 flex-col items-center gap-1 py-2.5 text-[0.72rem] text-taupe", path === href && "font-semibold text-ink")}><I className="size-5" strokeWidth={path === href ? 2.2 : 1.6} />{label.replace("My ", "").replace("Styling ", "").replace("Professional ", "")}</Link>)}

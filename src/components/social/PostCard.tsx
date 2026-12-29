@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Bookmark, Heart, MessageCircle, MoreHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { PEOPLE } from "@/lib/data/social";
-import { useStore } from "@/lib/store";
+import { allItems, useStore } from "@/lib/store";
 import type { Item, Post, Product } from "@/lib/types";
 import { cn, uid } from "@/lib/utils";
 import { Avatar, Button, IconBtn, Img, Input, Modal, confirmThen, toast, useUI } from "../ui";
@@ -12,11 +12,11 @@ import { Collage } from "../outfit/Collage";
 export function usePerson(id: string) { const p = useStore((s) => s.profile), x = PEOPLE.find((q) => q.id === id)!; return id === "me" ? { ...x, name: p.name, photo: p.photo, bio: p.bio, city: p.city } : x; }
 export function PostCard({ post, onTag }: { post: Post; onTag?: (t: string) => void }) {
   const s = useStore(), who = usePerson(post.userId), me = usePerson("me"), [open, setOpen] = useState(false), [t, setT] = useState("");
-  const o = s.outfits.find((x) => x.id === post.outfitId), follow = s.follows.includes(who.id);
+  const o = [s.outfits, ...Object.values(s.closets).map((w) => w.outfits)].flat().find((x) => x.id === post.outfitId), follow = s.follows.includes(who.id);
   const itemIds = post.itemIds.length ? post.itemIds : post.userId === "me" ? o?.pieces.map((p) => p.itemId) ?? [] : [];
   const items = itemIds.map((i) => s.items.find((x) => x.id === i)).filter((x): x is Item => !!x), prods = post.productIds.map((i) => s.products.find((x) => x.id === i)).filter((x): x is Product => !!x && x.live);
   const like = () => s.patch("posts", post.id, { liked: !post.liked, likes: post.likes + (post.liked ? -1 : 1) });
-  const media = post.img ? <Img k={post.img} alt={post.caption} loading="eager" className="min-h-40 w-full bg-oat/30 object-cover" /> : o ? <Collage pieces={o.pieces} /> : items.length ? <Collage pieces={items.map((i) => ({ itemId: i.id }))} /> : null;
+  const media = post.img ? <Img k={post.img} alt={post.caption} loading="eager" className="min-h-40 w-full bg-oat/30 object-cover" /> : o ? <Collage pieces={o.pieces} extra={allItems(s)} /> : items.length ? <Collage pieces={items.map((i) => ({ itemId: i.id }))} /> : null;
   const actions = <div className="-ml-2 flex items-center gap-0.5 text-[0.87rem]"><IconBtn label={post.liked ? "Unlike" : "Like"} aria-pressed={post.liked} onClick={like}><Heart className={cn("transition", post.liked && "fill-ink")} /></IconBtn><span className="mr-2 tabular-nums">{post.likes.toLocaleString("en-US")}</span><IconBtn label="Comments" onClick={() => setOpen(true)}><MessageCircle /></IconBtn><span className="tabular-nums">{post.comments.length}</span><IconBtn label={post.saved ? "Unsave" : "Save"} aria-pressed={post.saved} className="ml-auto" onClick={() => { s.patch("posts", post.id, { saved: !post.saved }); toast(post.saved ? "Removed from saved" : "Post saved"); }}><Bookmark className={post.saved ? "fill-ink" : ""} /></IconBtn></div>;
   const caption = <p className="text-[0.95rem] leading-relaxed">{post.caption} {post.tags.map((x) => <button key={x} type="button" onClick={() => { setOpen(false); onTag?.(x); }} className="mr-1.5 text-[#5f7889] hover:underline">#{x}</button>)}</p>;
   const tagged = (items.length > 0 || prods.length > 0) && <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">{prods.map((p) => <Link key={p.id} href={`/shop/product/${p.id}`} className="flex max-w-full shrink-0 items-center gap-2 rounded-lg bg-powder/70 py-1 pl-1 pr-3 text-[0.82rem] hover:bg-powder"><Img k={p.img} className="size-9 rounded bg-white object-contain" /><span className="truncate">{p.name}</span></Link>)}{items.slice(0, 6).map((i) => <button key={i.id} type="button" title={i.name} aria-label={i.name} onClick={() => post.userId === "me" && useUI.setState({ item: i.id })} className="size-11 shrink-0 rounded-lg bg-ivory p-1"><Img k={i.img} className="size-full object-contain" /></button>)}</div>;

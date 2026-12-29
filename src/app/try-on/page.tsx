@@ -1,22 +1,28 @@
 "use client";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Shuffle, X } from "lucide-react";
-import { Button, Chip, IconBtn, Img, Info, PageHead, toast } from "@/components/ui";
+import { Button, Chip, Empty, IconBtn, Img, Info, PageHead, btn, toast } from "@/components/ui";
+import { useOwner } from "@/components/family/members";
 import { FIGURES, Mannequin, TONES, type Fit } from "@/components/outfit/Mannequin";
-import { usable, useStore } from "@/lib/store";
-import { asPieces, buildOutfit, currentSeason } from "@/lib/styling";
+import { useStore } from "@/lib/store";
+import { asPieces, buildOutfit, currentSeason, wearable } from "@/lib/styling";
 import type { Item, Slot } from "@/lib/types";
 import { cn, plural, today, uid } from "@/lib/utils";
 
 const SL: [Slot, string][] = [["top", "Tops"], ["bottom", "Bottoms"], ["one", "Dresses and kurtas"], ["outer", "Outerwear"], ["shoes", "Shoes"], ["bag", "Bags"], ["acc", "Accessories"], ["jewel", "Jewellery"]];
-export default function TryOnPage() { const sp = useSearchParams(); return <TryOn key={sp.toString()} pieces={sp.get("pieces")} product={sp.get("product")} />; }
+export default function TryOnPage() {
+  const sp = useSearchParams(), owner = useOwner();
+  if (owner.child) return <><PageHead title="2D Try-On" /><Empty title={`The mannequin is adult-sized`} body={`Lay out ${owner.name}’s outfits flat in the Styling Studio instead. Every piece there fits today.`}><Link href="/studio" className={btn()}>Open the Styling Studio</Link></Empty></>;
+  return <TryOn key={sp.toString()} pieces={sp.get("pieces")} product={sp.get("product")} />;
+}
 function TryOn({ pieces, product }: { pieces: string | null; product: string | null }) {
-  const s = useStore(), router = useRouter(), mine = useMemo(() => usable(s.items), [s.items]);
+  const s = useStore(), router = useRouter(), mine = useMemo(() => s.items.filter(wearable), [s.items]);
   const p = s.products.find((x) => x.id === product);
   const guest = useMemo(() => (p ? ({ ...p, brand: "", added: "", worn: 0, lastWorn: null, fav: false, status: "active" } as unknown as Item) : null), [p]);
   const pool = useMemo(() => (guest ? [guest, ...mine] : mine), [guest, mine]);
-  const start = (v = 0) => guest ? buildOutfit(pool, { must: [guest.id], season: guest.seasons.includes(currentSeason()) ? currentSeason() : guest.seasons[0], variant: v }).map((i) => i.id) : pieces ? pieces.split(",") : ["i-turtleneck-black", "i-skirt-pink-pleat", "i-maryjanes-oxblood", "i-bag-tan"].filter((x) => mine.some((i) => i.id === x));
+  const start = (v = 0) => guest ? buildOutfit(pool, { must: [guest.id], season: guest.seasons.includes(currentSeason()) ? currentSeason() : guest.seasons[0], variant: v }).map((i) => i.id) : pieces ? pieces.split(",").filter((x) => s.items.some((i) => i.id === x)) : s.active === "me" ? ["i-turtleneck-black", "i-skirt-pink-pleat", "i-maryjanes-oxblood", "i-bag-tan"].filter((x) => mine.some((i) => i.id === x)) : buildOutfit(mine, { season: currentSeason() }).map((i) => i.id);
   const [on, setOn] = useState<string[]>(() => start()), [slot, setSlot] = useState<Slot>(guest?.slot ?? "top"), [fig, setFig] = useState("straight"), [tone, setTone] = useState("plaster"), [fits, setFits] = useState<Record<string, Fit>>({}), [sel, setSel] = useState<string | null>(null), [v, setV] = useState(0);
   const worn = on.map((id) => pool.find((i) => i.id === id)).filter((i): i is Item => !!i), cur = worn.find((i) => i.id === sel), fit = (cur && fits[cur.id]) || { dx: 0, dy: 0, s: 1 };
   function pick(i: Item) {

@@ -16,7 +16,7 @@ export default function Page() {
   useEffect(() => { if (t) document.title = `${t.title} | KLOSET`; }, [t]);
   if (!t) return <Empty title="Story not found" body="It may have moved."><Link href="/trends" className={btn("line")}>All trends</Link></Empty>;
   const rate = (x: { color: string; category: string; occasions: string[] }) => (t.match.colors.includes(x.color) ? 1 : 0) + (t.match.categories.includes(x.category as never) ? 1 : 0) + (x.occasions.some((o) => t.match.occasions.includes(o as never)) ? 0.5 : 0);
-  const own = usable(s.items).map((i) => ({ i, r: rate(i) })).filter((x) => x.r >= 2).sort((a, b) => b.r - a.r).slice(0, 8), buy = s.products.filter((p) => p.live).map((p) => ({ p, r: rate(p) })).filter((x) => x.r >= 2).sort((a, b) => b.r - a.r).slice(0, 4);
+  const own = usable(s.items).map((i) => ({ i, r: rate(i) })).filter((x) => x.r >= 2).sort((a, b) => b.r - a.r).slice(0, 8), buy = s.products.filter((p) => p.live && !p.kids).map((p) => ({ p, r: rate(p) })).filter((x) => x.r >= 2).sort((a, b) => b.r - a.r).slice(0, 4);
   const next = TRENDS[(TRENDS.indexOf(t) + 1) % TRENDS.length];
   return (
     <article>

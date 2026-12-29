@@ -3,19 +3,20 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarPlus, Copy, Heart, PersonStanding, Plus, RotateCcw, Send, Share2, Shuffle, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Chip, Empty, IconBtn, Img, Info, Input, Modal, PageHead, Segmented, Select, Swatch, Tabs, confirmThen, toast, useParam, useUI } from "@/components/ui";
+import { useOwner } from "@/components/family/members";
 import { Collage } from "@/components/outfit/Collage";
 import { EventDialog } from "@/components/outfit/EventDialog";
-import { usable, useStore } from "@/lib/store";
-import { answer, asPieces, buildOutfit, currentSeason, layout, outfitItems, type Brief } from "@/lib/styling";
+import { useStore } from "@/lib/store";
+import { answer, asPieces, buildOutfit, currentSeason, layout, outfitItems, wearable, type Brief } from "@/lib/styling";
 import { OCCASIONS, SEASONS, type Item, type Occasion, type Outfit, type Piece, type Season, type Slot } from "@/lib/types";
 import { cn, plural, today, uid } from "@/lib/utils";
 
 const SLOTS: { id: Slot; label: string }[] = [{ id: "top", label: "Top" }, { id: "bottom", label: "Bottom" }, { id: "one", label: "Dress or kurta" }, { id: "outer", label: "Outerwear" }, { id: "shoes", label: "Shoes" }, { id: "bag", label: "Bag" }, { id: "acc", label: "Accessory" }, { id: "jewel", label: "Jewellery" }];
 export default function Studio() {
-  const [tab, setTab] = useParam("tab", "build"), outfits = useStore((s) => s.outfits), sp = useSearchParams();
+  const [tab, setTab] = useParam("tab", "build"), outfits = useStore((s) => s.outfits), sp = useSearchParams(), owner = useOwner();
   return (
     <>
-      <PageHead title="Styling Studio" sub="Build outfits from the clothes you already own." />
+      <PageHead title="Styling Studio" sub={owner.me ? "Build outfits from the clothes you already own." : `Build outfits for ${owner.name}, using only ${owner.name}’s clothes${owner.child ? " that fit today" : ""}.`} />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "build", label: "Build" }, { id: "ask", label: "Ask the stylist" }, { id: "saved", label: "Saved looks", n: outfits.length }]} />
       {tab === "build" ? <Builder key={`${sp.get("outfit")}-${sp.get("with")}-${sp.get("pieces")}`} outfitId={sp.get("outfit")} withId={sp.get("with")} pieceIds={sp.get("pieces")} /> : tab === "ask" ? <Ask /> : <Saved />}
     </>
@@ -23,9 +24,9 @@ export default function Studio() {
 }
 
 function Builder({ outfitId, withId, pieceIds }: { outfitId: string | null; withId: string | null; pieceIds: string | null }) {
-  const s = useStore(), router = useRouter(), items = useMemo(() => usable(s.items), [s.items]);
+  const s = useStore(), router = useRouter(), owner = useOwner(), items = useMemo(() => s.items.filter(wearable), [s.items]);
   const base = s.outfits.find((o) => o.id === outfitId);
-  const [pieces, setPieces] = useState<Piece[]>(() => base ? base.pieces : pieceIds ? pieceIds.split(",").map((itemId) => ({ itemId })) : withId ? asPieces(buildOutfit(items, { must: [withId], season: currentSeason() })) : asPieces(buildOutfit(items, { occasion: "Everyday", season: currentSeason(), variant: 1 })));
+  const [pieces, setPieces] = useState<Piece[]>(() => base ? base.pieces : pieceIds ? pieceIds.split(",").filter((x) => s.items.some((i) => i.id === x)).map((itemId) => ({ itemId })) : withId ? asPieces(buildOutfit(items, { must: [withId], season: currentSeason() })) : asPieces(buildOutfit(items, { occasion: "Everyday", season: currentSeason(), variant: 1 })));
   const [name, setName] = useState(base?.name ?? ""), [occasion, setOccasion] = useState<Occasion>(base?.occasion ?? "Everyday"), [sel, setSel] = useState<string | null>(withId), [slot, setSlot] = useState<Slot>(s.items.find((i) => i.id === withId)?.slot ?? "top"), [v, setV] = useState(1);
   const [brief, setBrief] = useState<{ season: Season; formality: "relaxed" | "any" | "formal" }>({ season: currentSeason(), formality: "any" });
   const canvas = useRef<HTMLDivElement>(null), drag = useRef<{ id: string; x: number; y: number; bx: number; by: number; moved: boolean } | null>(null);
@@ -77,7 +78,7 @@ function Builder({ outfitId, withId, pieceIds }: { outfitId: string | null; with
       </div>
       <aside className="space-y-7">
         <section><Input aria-label="Outfit name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this outfit" className="h-12 !text-[1.05rem] font-medium" />
-          <div className="mt-3 flex flex-wrap gap-2"><Button className="flex-1" disabled={!pieces.length} onClick={() => save()}>{base ? "Update outfit" : "Save outfit"}</Button>{base && <Button tone="line" onClick={() => save(true)}><Copy className="size-4" />Save as new</Button>}<Button tone="line" disabled={!pieces.length} onClick={() => router.push(`/try-on?pieces=${pieces.map((p) => p.itemId).join(",")}`)}><PersonStanding className="size-4" />Try on</Button><IconBtn label="Clear canvas" onClick={() => { setPieces([]); setSel(null); }}><RotateCcw /></IconBtn></div></section>
+          <div className="mt-3 flex flex-wrap gap-2"><Button className="flex-1" disabled={!pieces.length} onClick={() => save()}>{base ? "Update outfit" : "Save outfit"}</Button>{base && <Button tone="line" onClick={() => save(true)}><Copy className="size-4" />Save as new</Button>}{!owner.child && <Button tone="line" disabled={!pieces.length} onClick={() => router.push(`/try-on?pieces=${pieces.map((p) => p.itemId).join(",")}`)}><PersonStanding className="size-4" />Try on</Button>}<IconBtn label="Clear canvas" onClick={() => { setPieces([]); setSel(null); }}><RotateCcw /></IconBtn></div></section>
         <section className="border-t pt-6"><h2 className="mb-4 text-[1.15rem]">Suggest an outfit</h2>
           <div className="space-y-3"><div className="grid grid-cols-2 gap-3"><Select aria-label="Occasion" options={OCCASIONS} value={occasion} onChange={(e) => setOccasion(e.target.value as Occasion)} /><Select aria-label="Season" options={SEASONS} value={brief.season} onChange={(e) => setBrief({ ...brief, season: e.target.value as Season })} /></div>
             <Segmented label="Formality" value={brief.formality} onChange={(f) => setBrief({ ...brief, formality: f })} options={[{ id: "relaxed", label: "Relaxed" }, { id: "any", label: "Either" }, { id: "formal", label: "Dressed up" }]} />
@@ -89,8 +90,9 @@ function Builder({ outfitId, withId, pieceIds }: { outfitId: string | null; with
 }
 
 const PROMPTS = ["Style me for a casual brunch", "Create an elegant Eid outfit", "What should I wear to work?", "Style something using my black trousers", "Create a minimalist winter look", "Give me something I haven’t worn recently"];
+const KID_PROMPTS = ["Something warm for the weekend", "A birthday party outfit", "An outfit for school", "Something for Eid", "A simple neutral look", "Something not worn recently"];
 function Ask() {
-  const s = useStore(), router = useRouter(), [t, setT] = useState(""), [busy, setBusy] = useState(false), [n, setN] = useState(0), end = useRef<HTMLDivElement>(null), alive = useRef(true);
+  const s = useStore(), router = useRouter(), owner = useOwner(), [t, setT] = useState(""), [busy, setBusy] = useState(false), [n, setN] = useState(0), end = useRef<HTMLDivElement>(null), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [s.chat.length, busy]);
   const chat = [...s.chat].reverse();
@@ -103,7 +105,7 @@ function Ask() {
   const lastAsk = s.chat.find((c) => c.me && c.text !== "Show me another option")?.text ?? "";
   return (
     <div className="mx-auto max-w-3xl">
-      {!chat.length && <div className="pb-10 pt-6"><h2 className="mb-6 text-[1.9rem] font-bold tracking-[-0.04em]">What are you dressing for?</h2><div className="grid gap-x-6 sm:grid-cols-2">{PROMPTS.map((p) => <button key={p} type="button" onClick={() => send(p)} className="flex items-center justify-between gap-3 border-b py-4 text-left transition hover:border-blue hover:pl-1.5">{p}<Send className="size-4 text-blue" /></button>)}</div></div>}
+      {!chat.length && <div className="pb-10 pt-6"><h2 className="mb-6 text-[1.9rem] font-bold tracking-[-0.04em]">{owner.me ? "What are you dressing for?" : `What is ${owner.name} dressing for?`}</h2><div className="grid gap-x-6 sm:grid-cols-2">{(owner.child ? KID_PROMPTS : PROMPTS).map((p) => <button key={p} type="button" onClick={() => send(p)} className="flex items-center justify-between gap-3 border-b py-4 text-left transition hover:border-blue hover:pl-1.5">{p}<Send className="size-4 text-blue" /></button>)}</div></div>}
       <div className="space-y-7" aria-live="polite">
         {chat.map((c, k) => { const got = (c.itemIds ?? []).map((id) => s.items.find((i) => i.id === id)).filter((i): i is Item => !!i); return c.me ? <p key={c.id} className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-powder px-4 py-2.5">{c.text}</p> : (
           <div key={c.id} className="grid animate-rise gap-5 sm:grid-cols-[230px_1fr]">
@@ -120,10 +122,10 @@ function Ask() {
 }
 
 function Saved() {
-  const s = useStore(), router = useRouter(), [f, setF] = useState("All"), [view, setView] = useState<string | null>(null), [plan, setPlan] = useState<string | null>(null);
+  const s = useStore(), router = useRouter(), owner = useOwner(), [f, setF] = useState("All"), [view, setView] = useState<string | null>(null), [plan, setPlan] = useState<string | null>(null);
   const list = s.outfits.filter((o) => f === "All" || (f === "Favourites" ? o.fav : o.occasion === f)), o = s.outfits.find((x) => x.id === view);
   const dup = (x: Outfit) => { s.add("outfits", { ...x, id: uid("o"), name: x.name + " (copy)", fav: false, created: today() }); toast("Outfit duplicated"); };
-  const del = (x: Outfit) => confirmThen({ title: `Delete ${x.name}?`, body: "It will also be unassigned from any calendar days.", action: "Delete outfit", run: () => { setView(null); s.remove("outfits", x.id); s.put({ events: s.events.map((e) => (e.outfitId === x.id ? { ...e, outfitId: undefined } : e)) }); toast("Outfit deleted"); } });
+  const del = (x: Outfit) => confirmThen({ title: `Delete ${x.name}?`, body: "It will also be unassigned from any calendar days.", action: "Delete outfit", run: () => { setView(null); s.remove("outfits", x.id); s.put({ events: s.events.map((e) => (e.outfitId === x.id ? { ...e, outfitId: undefined } : e)), plans: s.plans.map((p) => ({ ...p, looks: p.looks.map((l) => (l.outfitId === x.id ? { ...l, outfitId: undefined } : l)) })) }); toast("Outfit deleted"); } });
   return (
     <>
       <div className="no-scrollbar mb-6 flex gap-1.5 overflow-x-auto">{["All", "Favourites", ...OCCASIONS].map((x) => <Chip key={x} on={f === x} onClick={() => setF(x)}>{x}</Chip>)}</div>
@@ -132,7 +134,7 @@ function Saved() {
           <article key={x.id} className="group"><div className="relative"><button type="button" className="block w-full" aria-label={`View ${x.name}`} onClick={() => setView(x.id)}><Collage pieces={x.pieces} className="rounded-xl transition duration-500 group-hover:shadow-lift" /></button><IconBtn label={x.fav ? "Remove from favourites" : "Add to favourites"} className="absolute right-2 top-2 rounded-full" onClick={() => s.patch("outfits", x.id, { fav: !x.fav })}><Heart className={x.fav ? "fill-ink" : "text-taupe"} /></IconBtn></div>
             <div className="mt-3 flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-[1rem]">{x.name}</h3><p className="text-[0.85rem] text-taupe">{x.occasion}, {plural(x.pieces.length, "piece")}</p></div><div className="-mr-2 flex"><IconBtn label="Add to calendar" onClick={() => setPlan(x.id)}><CalendarPlus /></IconBtn><IconBtn label="Duplicate" className="max-sm:hidden" onClick={() => dup(x)}><Copy /></IconBtn></div></div></article>))}</div>}
       <Modal wide open={!!o} onClose={() => setView(null)} title={o?.name ?? ""} desc={o && `${o.occasion}, ${plural(o.pieces.length, "piece")}`}>{o && <div className="grid gap-7 md:grid-cols-[1fr_300px]"><Collage pieces={o.pieces} className="rounded-xl" /><div className="flex flex-col"><ul className="mb-6">{outfitItems(o, s.items).map((i) => <li key={i.id}><button type="button" onClick={() => { setView(null); useUI.setState({ item: i.id }); }} className="flex w-full items-center gap-3 border-b py-2 text-left hover:bg-white"><Img k={i.img} className="size-11 object-contain" /><span className="text-[0.9rem]">{i.name}</span></button></li>)}</ul>
-        <div className="grid grid-cols-2 gap-2"><Button onClick={() => router.push(`/studio?outfit=${o.id}`)}>Edit</Button><Button tone="line" onClick={() => { setView(null); setPlan(o.id); }}><CalendarPlus className="size-4" />Plan</Button><Button tone="line" onClick={() => { s.wear(o.pieces.map((p) => p.itemId)); toast("Logged as worn today"); }}>Wore it today</Button><Button tone="line" onClick={() => router.push(`/try-on?pieces=${o.pieces.map((p) => p.itemId).join(",")}`)}><PersonStanding className="size-4" />Try on</Button><Button tone="line" onClick={() => { setView(null); useUI.setState({ share: o.id }); }}><Share2 className="size-4" />Share</Button><Button tone="line" onClick={() => dup(o)}><Copy className="size-4" />Duplicate</Button><Button tone="ghost" className="col-span-2" onClick={() => del(o)}><Trash2 className="size-4" />Delete outfit</Button></div></div></div>}</Modal>
+        <div className="grid grid-cols-2 gap-2"><Button onClick={() => router.push(`/studio?outfit=${o.id}`)}>Edit</Button><Button tone="line" onClick={() => { setView(null); setPlan(o.id); }}><CalendarPlus className="size-4" />Plan</Button><Button tone="line" onClick={() => { s.wear(o.pieces.map((p) => p.itemId)); toast("Logged as worn today"); }}>Wore it today</Button>{!owner.child && <Button tone="line" onClick={() => router.push(`/try-on?pieces=${o.pieces.map((p) => p.itemId).join(",")}`)}><PersonStanding className="size-4" />Try on</Button>}<Button tone="line" onClick={() => { setView(null); useUI.setState({ share: o.id }); }}><Share2 className="size-4" />Share</Button><Button tone="line" onClick={() => dup(o)}><Copy className="size-4" />Duplicate</Button><Button tone="ghost" className="col-span-2" onClick={() => del(o)}><Trash2 className="size-4" />Delete outfit</Button></div></div></div>}</Modal>
       {plan && <EventDialog preset={{ outfitId: plan }} onClose={() => setPlan(null)} />}
     </>
   );

@@ -4,20 +4,21 @@ import { useMemo, useState } from "react";
 import { Empty, Field, Img, Info, Input, More, PageHead, SectionHead, Segmented, Select, Swatch, Tabs, btn, useParam, useUI } from "@/components/ui";
 import { ProductTile } from "@/components/shop/ProductTile";
 import { WorksWith } from "@/components/shop/WorksWith";
+import { useOwner } from "@/components/family/members";
 import { brandOf } from "@/lib/data/shop";
 import { slotFor } from "@/lib/data/wardrobe";
 import { usable, useStore } from "@/lib/store";
-import { countBy, gaps, shopFor } from "@/lib/styling";
+import { countBy, gaps, kidGaps, shopFor, wearable, type Gap } from "@/lib/styling";
 import { CATEGORIES, OCCASIONS, SEASONS, type Category, type Item, type Occasion } from "@/lib/types";
 import { COLORS, cn, daysSince, pkr, plural } from "@/lib/utils";
 
 export default function Insights() {
-  const [tab, setTab] = useParam("tab", "overview"), all = useStore((s) => s.items), items = useMemo(() => usable(all), [all]);
+  const [tab, setTab] = useParam("tab", "overview"), all = useStore((s) => s.items), owner = useOwner(), items = useMemo(() => usable(all).filter((i) => !owner.child || wearable(i)), [all, owner.child]);
   return (
     <>
-      <PageHead title="Wardrobe Intelligence" sub="What you own, what you wear, and what is quietly taking up space." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "overview", label: "Overview" }, { id: "gaps", label: "Your wardrobe gaps" }, { id: "check", label: "Check a purchase" }]} />
-      {!items.length ? <Empty title="No wardrobe to read yet" body="Add clothes and your insights will build themselves." /> : tab === "overview" ? <Overview items={items} /> : tab === "gaps" ? <Gaps items={items} /> : <Check />}
+      <PageHead title="Wardrobe Intelligence" sub={owner.me ? "What you own, what you wear, and what is quietly taking up space." : `What ${owner.name} owns${owner.child ? ", what still fits" : ""} and what gets worn.`} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "overview", label: "Overview" }, { id: "gaps", label: owner.me ? "Your wardrobe gaps" : "Wardrobe gaps" }, { id: "check", label: "Check a purchase" }]} />
+      {!items.length ? <Empty title="No wardrobe to read yet" body="Add clothes and your insights will build themselves." /> : tab === "overview" ? <>{owner.child && <Growth />}<Overview items={items} /></> : tab === "gaps" ? <Gaps items={owner.child ? usable(all) : items} /> : <Check />}
     </>
   );
 }
@@ -31,7 +32,12 @@ function Bars({ rows, unit, label }: { rows: { k: string; n: number }[]; unit: s
       </div>))}</div>
   );
 }
+function Growth() {
+  const all = useStore((s) => s.items), owner = useOwner(), a = usable(all), n = (f: string) => a.filter((i) => (i.fit ?? "Currently fits") === f).length;
+  return <section className="mb-12 flex flex-wrap items-center gap-x-12 gap-y-5 rounded-2xl bg-powder p-6 [&_dd]:font-display [&_dd]:text-[1.9rem] [&_dd]:font-bold [&_dt]:text-[0.87rem]"><dl className="flex flex-wrap gap-x-10 gap-y-4">{([["Fits now", "Currently fits"], ["Too small", "Too small"], ["To grow into", "Too large"], ["Stored", "Store for later"]]).map(([l, f]) => <div key={l}><dt>{l}</dt><dd>{n(f)}</dd></div>)}</dl><Link href={`/family?tab=kids&child=${owner.id}`} className={cn(btn("dark"), "sm:ml-auto")}>Review sizes</Link></section>;
+}
 function Overview({ items }: { items: Item[] }) {
+  const owner = useOwner();
   const value = items.reduce((a, i) => a + i.price, 0), wears = items.reduce((a, i) => a + i.worn, 0), priced = items.filter((i) => i.price && i.worn);
   const recent = items.filter((i) => daysSince(i.lastWorn) <= 30).length, mid = items.filter((i) => { const d = daysSince(i.lastWorn); return d > 30 && d <= 90; }).length, old = items.length - recent - mid;
   const cats = countBy(items, (i) => i.category), colors = countBy(items, (i) => i.color), brands = countBy(items.filter((i) => i.brand), (i) => i.brand).slice(0, 7);
@@ -41,7 +47,7 @@ function Overview({ items }: { items: Item[] }) {
   return (
     <div className="space-y-14">
       <section className="grid gap-8 lg:grid-cols-[auto_1fr] lg:gap-16">
-        <div><div className="font-display text-[5.5rem] font-bold leading-[0.85] tracking-[-0.06em]">{Math.round((recent / items.length) * 100)}%</div><p className="mt-4 max-w-[230px] text-[1.05rem]">of your closet was worn in the last 30 days.</p></div>
+        <div><div className="font-display text-[5.5rem] font-bold leading-[0.85] tracking-[-0.06em]">{Math.round((recent / items.length) * 100)}%</div><p className="mt-4 max-w-[230px] text-[1.05rem]">of {owner.me ? "your" : `${owner.name}’s`} {owner.child ? "clothes that fit were" : "closet was"} worn in the last 30 days.</p></div>
         <div className="self-center"><div className="flex h-7 gap-0.5" role="img" aria-label={use.map((u) => `${u.k}: ${u.n}`).join(", ")}>{use.map((u) => <div key={u.k} title={`${u.k}: ${plural(u.n, "piece")}`} style={{ flex: u.n, background: u.c }} className="flex items-center overflow-hidden rounded px-2.5 text-[0.82rem] font-medium"><span className={u.c === "#5f7889" ? "text-white" : ""}>{u.n}</span></div>)}</div><div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[0.87rem]">{use.map((u) => <span key={u.k} className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ background: u.c }} />{u.k}</span>)}</div>
           <dl className="mt-8 grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4 [&_dd]:mt-0.5 [&_dd]:font-display [&_dd]:text-[1.6rem] [&_dd]:font-semibold [&_dd]:tracking-tight [&_dt]:text-[0.87rem] [&_dt]:text-taupe"><div><dt>Pieces</dt><dd>{items.length}</dd></div><div><dt>Total wears</dt><dd>{wears.toLocaleString("en-US")}</dd></div><div><dt>Average cost per wear</dt><dd>{wears ? pkr(value / wears) : "–"}</dd></div><div><dt>Purchase value</dt><dd>{value >= 1e5 ? `Rs ${Math.round(value / 1000)}K` : pkr(value)}</dd></div></dl></div>
       </section>
@@ -58,16 +64,18 @@ function Overview({ items }: { items: Item[] }) {
   );
 }
 function Gaps({ items }: { items: Item[] }) {
-  const products = useStore((s) => s.products);
-  return <div>{gaps(items).map((g, k) => { const buy = shopFor(g, products); return <section key={g.title} className="grid gap-8 border-b py-10 first:pt-0 lg:grid-cols-[330px_1fr]"><div><h2 className="text-[1.7rem]">{g.title}</h2><p className="mt-3 text-[1.02rem] leading-relaxed">{g.body}</p><p className="mt-3 text-[0.87rem] text-taupe">{k === 0 ? "Highest impact" : k === 1 ? "Worth planning for" : "Nice to have"}</p></div>{buy.length ? <div className="grid grid-cols-3 gap-4 lg:max-w-2xl">{buy.map((p) => <ProductTile key={p.id} p={p} />)}</div> : <p className="self-center text-taupe">Nothing in the sample catalogue fits this one yet.</p>}</section>; })}</div>;
+  const products = useStore((s) => s.products), { child } = useOwner(), list: Gap[] = child ? kidGaps(items) : gaps(items);
+  if (!list.length) return <Empty title="Nothing missing right now" body="There is enough of everything in the current size." />;
+  return <div>{list.map((g, k) => { const buy = shopFor(g, products, child); return <section key={g.title} className="grid gap-8 border-b py-10 first:pt-0 lg:grid-cols-[330px_1fr]"><div><h2 className="text-[1.7rem]">{g.title}</h2><p className="mt-3 text-[1.02rem] leading-relaxed">{g.body}</p><p className="mt-3 text-[0.87rem] text-taupe">{k === 0 ? "Highest impact" : k === 1 ? "Worth planning for" : "Nice to have"}</p></div>{buy.length ? <div className="grid grid-cols-3 gap-4 lg:max-w-2xl">{buy.map((p) => <ProductTile key={p.id} p={p} />)}</div> : <p className="self-center text-taupe">Nothing in the sample catalogue fits this one yet.</p>}</section>; })}</div>;
 }
 function Check() {
-  const products = useStore((s) => s.products).filter((p) => p.live), [mode, setMode] = useState<"shop" | "own">("shop"), [id, setId] = useState("p-chinos-olive"), [v, setV] = useState({ name: "Beige trousers", category: "Trousers" as Category, color: "Beige", occasion: "Work" as Occasion });
+  const owner = useOwner();
+  const products = useStore((s) => s.products).filter((p) => p.live && !!p.kids === owner.child), [mode, setMode] = useState<"shop" | "own">("shop"), [id, setId] = useState("p-chinos-olive"), [v, setV] = useState({ name: "Beige trousers", category: "Trousers" as Category, color: "Beige", occasion: "Work" as Occasion });
   const p = products.find((x) => x.id === id) ?? products[0];
   const own = useMemo(() => ({ id: "check", name: v.name || "This piece", category: v.category, slot: slotFor(v.category), color: v.color, seasons: [...SEASONS], occasions: [v.occasion, "Everyday" as Occasion], img: "" }), [v]);
   return (
     <div className="space-y-12">
-      <section className="max-w-3xl"><h2 className="mb-4 text-[1.5rem]">Would this work with what I own?</h2><Segmented label="Source" value={mode} onChange={setMode} options={[{ id: "shop", label: "From the shop" }, { id: "own", label: "Describe something" }]} />
+      <section className="max-w-3xl"><h2 className="mb-4 text-[1.5rem]">Would this work with what {owner.me ? "I own" : `${owner.name} owns`}?</h2><Segmented label="Source" value={mode} onChange={setMode} options={[{ id: "shop", label: "From the shop" }, { id: "own", label: "Describe something" }]} />
         <div className="mt-5">{mode === "shop" ? <div className="flex items-end gap-5"><Img k={p.img} className="size-28 rounded-xl bg-white object-contain p-2" /><Field label="Product" className="flex-1"><Select value={p.id} onChange={(e) => setId(e.target.value)} options={[...products].sort((a, b) => a.name.localeCompare(b.name)).map((x) => ({ v: x.id, l: `${x.name}, ${brandOf(x.brandId).name}` }))} /></Field><Link href={`/shop/product/${p.id}`} className={btn("line")}>View</Link></div> : <div className="grid gap-4 sm:grid-cols-4"><Field label="What is it?"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field><Field label="Category"><Select options={CATEGORIES} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value as Category })} /></Field><Field label="Colour"><Select options={Object.keys(COLORS)} value={v.color} onChange={(e) => setV({ ...v, color: e.target.value })} /></Field><Field label="Mostly for"><Select options={OCCASIONS} value={v.occasion} onChange={(e) => setV({ ...v, occasion: e.target.value as Occasion })} /></Field></div>}</div></section>
       <WorksWith p={mode === "shop" ? p : own} title={mode === "shop" ? p.name : own.name} />
       <More label="How the score works">Neutral colours pair with almost everything, close hues pair well, and clashing hues lose points. Shared seasons and occasions raise the score. Owning something nearly identical lowers it.</More>

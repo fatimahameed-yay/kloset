@@ -21,9 +21,10 @@ export function ItemTile({ item, meta = true, badge }: { item: Item; meta?: bool
       <button type="button" onClick={() => useUI.setState({ item: item.id })} className="block w-full text-left">
         <Pic k={item.img} alt={item.name} className={item.status === "donating" ? "opacity-55" : ""} />
         <div className="mt-2.5 truncate text-[0.92rem] font-medium">{item.name}</div>
-        {meta && <div className="truncate text-[0.83rem] text-taupe">{item.status === "donating" ? "Leaving for donation" : `${item.brand || item.category}, worn ${item.worn}×`}</div>}
+        {meta && <div className="truncate text-[0.83rem] text-taupe">{item.status === "donating" ? "Leaving for donation" : `${item.fit && item.size ? `Size ${item.size}` : item.brand || item.category}, worn ${item.worn}×`}</div>}
       </button>
       <Heartbtn on={item.fav} onClick={() => patch("items", item.id, { fav: !item.fav })} label={`${item.fav ? "Remove" : "Add"} ${item.name} ${item.fav ? "from" : "to"} favourites`} className="absolute right-1.5 top-1.5" />
+      {item.fit && item.fit !== "Currently fits" && item.status === "active" && <span className="pointer-events-none absolute left-2 top-2 rounded bg-blush px-2 py-0.5 text-[0.75rem] font-medium">{item.fit === "Store for later" ? "Stored" : item.fit}</span>}
       {badge}
     </div>
   );

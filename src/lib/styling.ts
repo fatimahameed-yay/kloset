@@ -2,6 +2,9 @@ import type { Category, Item, Occasion, Outfit, Piece, Product, Season, Slot } f
 import { CATEGORIES } from "./types";
 import { COLORS, NEUTRALS, daysSince } from "./utils";
 
+/** Ready to wear today: still owned, and not outgrown, too big or packed away. */
+export const wearable = (i: Item) => i.status === "active" && (!i.fit || i.fit === "Currently fits");
+
 /** Rule-based styling. Nothing in this file calls an AI model. */
 type Wearable = Pick<Item, "id" | "name" | "slot" | "color" | "seasons" | "occasions" | "category">;
 
@@ -35,7 +38,7 @@ function score(i: Item, b: Brief, picked: Item[]) {
 }
 export function buildOutfit(items: Item[], b: Brief): Item[] {
   const picked: Item[] = [];
-  const pool = items.filter((i) => i.status === "active");
+  const pool = items.filter(wearable);
   const v = b.variant ?? 0;
   for (const id of b.must ?? []) { const i = pool.find((x) => x.id === id); if (i && !picked.some((p) => p.slot === i.slot)) picked.push(i); }
   const has = (s: Slot) => picked.some((p) => p.slot === s);
@@ -61,13 +64,13 @@ export function buildOutfit(items: Item[], b: Brief): Item[] {
 export interface Reply { text: string; name: string; items: Item[]; brief: Brief }
 export function answer(prompt: string, items: Item[], variant = 0): Reply {
   const q = prompt.toLowerCase();
-  const pool = items.filter((i) => i.status === "active");
+  const pool = items.filter(wearable);
   const b: Brief = { variant, season: currentSeason() };
   const bits: string[] = [];
   if (/work|office|meeting|interview|board|corporate/.test(q)) { b.occasion = "Work"; b.formal = true; }
   else if (/eid|mehndi|festive|wedding|walima|baraat|nikkah|traditional|desi/.test(q)) { b.occasion = "Festive"; b.traditional = true; }
   else if (/dinner|date|party|evening|night/.test(q)) { b.occasion = "Evening"; b.formal = true; }
-  else if (/uni|campus|class|lecture/.test(q)) { b.occasion = "University"; b.relaxed = true; }
+  else if (/uni|campus|class|lecture|school/.test(q)) { b.occasion = "University"; b.relaxed = true; }
   else if (/travel|airport|flight|vacation|trip|holiday/.test(q)) { b.occasion = "Travel"; b.relaxed = true; }
   else if (/brunch|casual|coffee|errand|weekend|everyday|lunch/.test(q)) { b.occasion = "Everyday"; b.relaxed = true; }
   if (/winter|cold/.test(q)) b.season = "Winter"; else if (/summer|hot|heat/.test(q)) b.season = "Summer"; else if (/spring/.test(q)) b.season = "Spring"; else if (/autumn|fall/.test(q)) b.season = "Autumn";
@@ -97,7 +100,7 @@ export function answer(prompt: string, items: Item[], variant = 0): Reply {
 // ---- Shopping -------------------------------------------------------------
 const PAIRS: Record<Slot, Slot[]> = { top: ["bottom", "outer", "shoes", "bag"], bottom: ["top", "outer", "shoes", "bag"], one: ["shoes", "bag", "outer", "jewel"], outer: ["top", "bottom", "one", "shoes"], shoes: ["bottom", "one", "top", "bag"], bag: ["one", "top", "bottom", "shoes"], acc: ["top", "outer", "one", "bottom"], jewel: ["one", "top", "shoes", "bag"] };
 export function compat(p: Wearable, items: Item[]) {
-  const pool = items.filter((i) => i.status === "active");
+  const pool = items.filter(wearable);
   const rated = pool.filter((i) => PAIRS[p.slot].includes(i.slot)).map((i) => {
     const season = i.seasons.some((s) => p.seasons.includes(s)), occ = i.occasions.some((o) => p.occasions.includes(o));
     return { i, s: harmony(p.color, i.color) * (season ? 1 : 0.4) * (occ ? 1 : 0.55) };
@@ -112,7 +115,7 @@ export function compat(p: Wearable, items: Item[]) {
 }
 export function looksWith(p: Wearable, items: Item[], n = 3): Item[][] {
   const fake = { ...(p as Item), status: "active" as const, lastWorn: null, fav: false };
-  const pool = [fake, ...items.filter((i) => i.status === "active" && i.id !== p.id)];
+  const pool = [fake, ...items.filter((i) => wearable(i) && i.id !== p.id)];
   const out: Item[][] = [];
   for (let v = 0; v < n; v++) out.push(buildOutfit(pool, { must: [p.id], season: p.seasons.includes(currentSeason()) ? currentSeason() : p.seasons[0], occasion: p.occasions[v % p.occasions.length], variant: v }));
   return out;
@@ -124,9 +127,19 @@ export function countBy<T>(rows: T[], f: (r: T) => string) {
   rows.forEach((r) => m.set(f(r), (m.get(f(r)) ?? 0) + 1));
   return [...m].map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n);
 }
+/** Children need the right count in the right size, so their gaps are about growth rather than colour. */
+export function kidGaps(items: Item[]): { title: string; body: string; category?: Category }[] {
+  const a = items.filter(wearable), out = items.filter((i) => i.status === "active" && i.fit === "Too small"), next = items.filter((i) => i.status === "active" && i.fit === "Too large"), g: { title: string; body: string; category?: Category }[] = [];
+  const outer = a.filter((i) => i.slot === "outer" && i.seasons.includes(currentSeason())), shoes = a.filter((i) => i.slot === "shoes"), bottoms = a.filter((i) => i.slot === "bottom");
+  if (out.length) g.push({ title: `${out.length} outgrown ${out.length === 1 ? "piece" : "pieces"} to replace`, body: `Mostly ${countBy(out, (i) => i.category)[0].k.toLowerCase()}. ${next.length ? `${next.length} larger ${next.length === 1 ? "piece is" : "pieces are"} already waiting, so check those before buying.` : "Nothing in the next size is waiting yet."}`, category: countBy(out, (i) => i.category)[0].k as Category });
+  if (outer.length < 2) g.push({ title: `A ${currentSeason().toLowerCase()} layer`, body: `Only ${outer.length} outer ${outer.length === 1 ? "layer fits" : "layers fit"} this season. One spare helps on laundry days.`, category: "Outerwear" });
+  if (shoes.length < 2) g.push({ title: "Shoes that fit", body: `${shoes.length} ${shoes.length === 1 ? "pair fits" : "pairs fit"} right now. Children often move up a shoe size every few months.`, category: "Shoes" });
+  if (bottoms.length < 5) g.push({ title: "Everyday bottoms", body: `${bottoms.length} ${bottoms.length === 1 ? "pair fits" : "pairs fit"}. Around five gets most families through a week.`, category: "Trousers" });
+  return g;
+}
 export interface Gap { title: string; body: string; slot?: Slot; category?: Category; colors?: string[]; season?: Season }
 export function gaps(items: Item[]): Gap[] {
-  const a = items.filter((i) => i.status === "active");
+  const a = items.filter(wearable);
   const n = (f: (i: Item) => boolean) => a.filter(f).length;
   const g: Gap[] = [];
   const light = n((i) => i.slot === "bottom" && ["Beige", "Tan", "Cream", "Ivory", "Grey"].includes(i.color) && i.category === "Trousers");
@@ -137,12 +150,12 @@ export function gaps(items: Item[]): Gap[] {
   const white = n((i) => i.category === "Shirts" && i.color === "White");
   if (white < 2) g.push({ title: white ? "A second white shirt" : "A versatile white shirt", body: white ? `Your one white shirt pairs with nearly every bottom you own. It has been worn ${a.find((i) => i.category === "Shirts" && i.color === "White")?.worn} times.` : "A plain white shirt would pair with almost every bottom you own.", category: "Shirts", colors: ["White", "Ivory"] });
   const trad = n((i) => i.category === "Traditional wear");
-  if (trad < 7) g.push({ title: "Everyday traditional wear", body: `Of ${trad} traditional pieces, ${n((i) => i.category === "Traditional wear" && i.occasions.includes("Work"))} work for the office. A simple tunic would earn more wear than another formal kurta.`, category: "Traditional wear" });
-  for (const c of CATEGORIES) if (g.length < 4 && n((i) => i.category === c) === 0) g.push({ title: c, body: `You have nothing in ${c.toLowerCase()} yet.`, category: c });
+  if (trad < 7) g.push({ title: "Everyday traditional wear", body: !trad ? "No traditional wear here yet. One simple kurta would cover Eid, Fridays and family dinners." : `Of ${trad} traditional pieces, ${n((i) => i.category === "Traditional wear" && i.occasions.includes("Work"))} work for the office. A simple tunic would earn more wear than another formal kurta.`, category: "Traditional wear" });
+  for (const c of CATEGORIES) if (g.length < 4 && c !== "One-pieces" && n((i) => i.category === c) === 0) g.push({ title: c, body: `You have nothing in ${c.toLowerCase()} yet.`, category: c });
   return g.slice(0, 4);
 }
-export function shopFor(g: Gap, products: Product[]) {
-  return products.filter((p) => p.live && (!g.category || p.category === g.category) && (!g.slot || p.slot === g.slot) && (!g.season || p.seasons.includes(g.season)) && (!g.colors || g.colors.includes(p.color))).slice(0, 3);
+export function shopFor(g: Gap, products: Product[], kids = false) {
+  return products.filter((p) => p.live && !!p.kids === kids && (!g.category || p.category === g.category) && (!g.slot || p.slot === g.slot) && (!g.season || p.seasons.includes(g.season)) && (!g.colors || g.colors.includes(p.color))).slice(0, 3);
 }
 
 // ---- Canvas layout ------------------------------------------------------------
